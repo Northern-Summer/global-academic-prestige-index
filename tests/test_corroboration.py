@@ -216,4 +216,21 @@ class CorroborationTests(unittest.TestCase):
             self.assertEqual(result['edges'][0]['weight'],1)
             self.assertIsNone(node['formal_rank'])
             self.assertNotIn(private_person(PERSON),json.dumps(result))
+
+            # The official degree completion matches, but its supporting source
+            # interval starts after graduation. Keep the valid self-reported
+            # degree and its graph edge without promoting that relation.
+            degree_id, payload = s.db.execute(
+                "SELECT id,payload FROM events WHERE source='wikidata' AND kind='education'"
+            ).fetchone()
+            with s.db:
+                s.db.execute('UPDATE events SET year_start=?,payload=? WHERE id=?',
+                    (1970, json.dumps(dict(json.loads(payload), year_start=1970)), degree_id))
+            prior_events = list(s.db.execute('SELECT * FROM events ORDER BY id'))
+            result = rank_global(s)
+            node = next(n for n in result['nodes'] if n['institution_id'] == 'ror:05ect4e57')
+            self.assertEqual((node['relations'], node['corroborated_relations']), (1, 0))
+            self.assertEqual(result['evidence_adjudication']['corroborated_events'], 2)
+            self.assertEqual(result['edges'][0]['weight'], 1)
+            self.assertEqual(prior_events, list(s.db.execute('SELECT * FROM events ORDER BY id')))
         finally:s.close()

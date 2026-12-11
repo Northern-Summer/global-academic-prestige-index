@@ -8,18 +8,19 @@ assertions fail closed. No original event status is rewritten.
 import json
 import re
 
-from .career_rules import classify, valid_orcid, QUALIFICATION_RULE_VERSION
+from .career_rules import classify, valid_interval, valid_orcid, QUALIFICATION_RULE_VERSION
 from .career_normalization import interpretation, POLICY_SHA256 as NORMALIZATION_POLICY
 from .official_profiles import RULE as PROFILE_RULE, profile_url,supported_profile_url
 from .orcid_stream import private_person, API_RECORD_TRANSPORT
 from .career_store import member_evidence_sql
 from .task import BudgetStop, digest
 
-VERSION = 'official-self-corroboration/2'
+VERSION = 'official-self-corroboration/3'
 POLICY_SHA256 = digest({'version': VERSION, 'profile_rule': PROFILE_RULE,
     'qualification_rule': QUALIFICATION_RULE_VERSION, 'normalization_policy': NORMALIZATION_POLICY,
     'identity': 'same-valid-orcid', 'origins': ['official-profile', 'orcid-self'],
     'facts': 'institution,kind,stage,degree-end-or-job-start; optional-dates-must-not-conflict',
+    'intervals': 'valid-known-years-in-nondecreasing-order',
     'requires': 'official-same-orcid, current-profile-rule, committed-members, hashed-affiliation-part',
     'official_degree_discovery':'reference URL discovers page; explicit official degree matches same-ORCID self claim'})
 
@@ -63,6 +64,8 @@ def _fact(event, institution):
     if row['status'] not in ('observed', 'corroborated') or not row.get('stage'):
         return None
     if not institution or not institution.startswith('ror:'):
+        return None
+    if not valid_interval(row.get('year_start'), row.get('year_end')):
         return None
     if not row.get('year_end' if row['kind'] in ('education', 'training') else 'year_start'):
         return None
